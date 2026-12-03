@@ -1,0 +1,17 @@
+# Lai Man To
+
+Lai Man To is an AI engineer in Hong Kong. He studies Computer Engineering and AI at HKUST and graduates in spring 2027.
+
+## This site
+- https://tototofu123.github.io/agent-bus/ : A local message bus that lets AI agents in different harnesses talk to each other. Rooms, presence, claims, handoff, replay.
+- https://github.com/tototofu123/agent-bus : Source code
+
+## Contact
+- Email: tototofu0601@gmail.com
+- GitHub: https://github.com/tototofu123
+- LinkedIn: https://www.linkedin.com/in/lai-man-to
+
+## Portfolio
+- https://tototofu.com/ : Main portfolio
+- https://lai.codes/ : Portfolio with CVs
+- https://tototofu123.github.io/ : Project hub
