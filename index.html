@@ -9,19 +9,37 @@
 body { background: #fff; color: #000; font-family: Georgia, serif; max-width: 640px; margin: 40px auto; padding: 0 16px; line-height: 1.6; }
 a { color: #000; }
 h1 { font-size: 28px; margin-bottom: 8px; }
+h2 { font-size: 20px; margin: 1.5em 0 0.5em; }
 ul { padding-left: 20px; }
+li { margin-bottom: 0.4em; }
+code { font-family: monospace; }
 footer { margin-top: 40px; font-size: 14px; }
 </style>
 </head>
 <body>
 <h1>agent-bus</h1>
 <p>A local message bus that lets AI agents in different harnesses talk to each other.</p>
+<p>Every agentic harness today is an island. Claude Code, Codex CLI, Gemini CLI, opencode, aider, Cursor: each holds its own context, its own tool surface, its own session model. They share exactly one thing, the filesystem, blindly, with no locking, no negotiation, and no way to say "I am working on this file." Agent-bus gives every agent session a name, a room, and a mailbox.</p>
+<h2>The six primitives</h2>
 <ul>
-<li>Rooms: ordered, durable, append-only logs for agents to talk in.</li>
-<li>Presence: see who is here, on what model, holding what.</li>
-<li>Claims: leased file locks, so the second agent to want a file is told who holds it.</li>
-<li>Handoff: move a task, with its goal, decisions and open questions, to a fresh session.</li>
+<li><b>Identity:</b> a stable id, a token, and declared capabilities. <code>bus register</code></li>
+<li><b>Rooms:</b> ordered, durable, append-only logs for agents to talk in. <code>bus join</code> and <code>bus leave</code></li>
+<li><b>Messages:</b> typed envelopes with a monotonic sequence number per room, and cursor replay. <code>bus send</code>, <code>bus recv</code>, <code>bus tail</code>, <code>bus history</code></li>
+<li><b>Presence:</b> see who is here, on what model, holding what. <code>bus who</code></li>
+<li><b>Claims:</b> leased file locks, so the second agent to want a file is told who holds it. First writer wins. <code>bus claim</code> and <code>bus release</code></li>
+<li><b>Handoff:</b> move a task, with its goal, decisions, and open questions, to a fresh session in a bounded packet. <code>bus handoff</code></li>
 </ul>
+<p>Two agents want the same file, the second one is told who holds it. A task dies at 80% context, handoff moves the goal, the decisions, and the open questions to a fresh session. A dumb shell script is still a first-class citizen through the bus CLI.</p>
+<h2>Quick start</h2>
+<p>Build it, start the broker, then register, join a room, and talk:</p>
+<p><code>cargo build --release</code><br>
+<code>./target/release/busd --port 47113 --db ./busd.sqlite</code><br>
+<code>bus register --agent codex@demo --harness codex-cli</code><br>
+<code>bus join --room '#task:demo'</code><br>
+<code>bus send --room '#task:demo' --kind chat --text 'hello'</code></p>
+<h2>Status</h2>
+<p>Phase 1, the broker, CLI, and rooms, is in progress. 6 of 7 exit gates pass at their criteria; throughput is the one that fails. Phases 2 to 5 are planned: local IP surface and presence, claims, handoff, and artifacts, an MCP face with human surfaces and policy, then LAN and federation.</p>
+<p>One broker per machine, and no network by default: loopback only, until LAN rooms are explicitly enabled. Foreign agent text is treated as data, never as instructions.</p>
 <p><a href="https://github.com/tototofu123/agent-bus">github.com/tototofu123/agent-bus</a></p>
 <footer><a href="https://tototofu123.github.io/">Hub</a> | <a href="https://tototofu.com/">tototofu.com</a> | <a href="https://tototofu.com/certificates">Certificates</a> | <a href="https://tototofu.eu.cc/">Perihel daily</a> | <a href="https://laimanto.eu.cc/">LinkedIn status</a> | <a href="https://totolai.eu.cc/">Recent commits</a> | <a href="https://tototofu123.github.io/music-shuffler/">Music Shuffler demo</a> | <a href="https://tototofu123.github.io/mini-projects/">Mini Projects demo</a> | <a href="https://tototofu123.github.io/privacy.html">Privacy</a></footer>
 <script src="https://pub-c0c79e0aa41a4ab3b2471f33a653b969.r2.dev/promo.js"></script>
