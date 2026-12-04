@@ -5,15 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2839127654634803" crossorigin="anonymous"></script>
 <title>agent-bus</title>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@500&family=Spectral:wght@400;500&family=Zilla+Slab:wght@700&display=swap" rel="stylesheet">
 <style>
-body { background: #fff; color: #000; font-family: Georgia, serif; max-width: 640px; margin: 40px auto; padding: 0 16px; line-height: 1.6; }
-a { color: #000; }
-h1 { font-size: 28px; margin-bottom: 8px; }
-h2 { font-size: 20px; margin: 1.5em 0 0.5em; }
-ul { padding-left: 20px; }
-li { margin-bottom: 0.4em; }
-code { font-family: monospace; }
-footer { margin-top: 40px; font-size: 14px; }
+:root {
+  --paper: oklch(94% 0.011 92);
+  --ink: oklch(17% 0.012 60);
+  --muted: oklch(46% 0.014 60);
+  --rule: oklch(68% 0.016 75);
+  --rule-2: oklch(34% 0.012 60);
+  --brick: oklch(44% 0.13 32);
+}
+body { background: var(--paper); color: var(--ink); font-family: "Spectral", Georgia, serif; font-weight: 400; max-width: 680px; margin: 48px auto; padding: 0 20px; line-height: 1.65; }
+h1 { font-family: "Zilla Slab", Georgia, serif; font-weight: 700; font-size: 2em; line-height: 1.15; margin: 0 0 0.6em; padding-bottom: 0.35em; border-bottom: 3px double var(--rule-2); }
+h2 { font-family: "Zilla Slab", Georgia, serif; font-weight: 700; font-size: 1.3em; margin: 2.25em 0 0.6em; padding-bottom: 0.25em; border-bottom: 1px solid var(--rule); }
+p { margin: 0 0 1em; }
+a { color: var(--brick); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
+table { width: 100%; border-collapse: collapse; margin: 0 0 1.25em; }
+th { font-family: "Libre Franklin", sans-serif; font-weight: 500; font-size: 0.82em; letter-spacing: 0.04em; text-align: left; padding: 0.5em 0.75em 0.5em 0; border-bottom: 1px solid var(--rule-2); }
+td { vertical-align: top; padding: 0.65em 0.75em 0.65em 0; border-bottom: 1px solid var(--rule); line-height: 1.55; }
+td:first-child { white-space: nowrap; }
+code { font-family: ui-monospace, monospace; font-size: 0.92em; }
+p.commands { border-top: 1px solid var(--rule-2); border-bottom: 1px solid var(--rule); padding: 0.9em 0; line-height: 1.9; }
+footer { margin-top: 3em; padding-top: 1em; border-top: 1px solid var(--rule); font-size: 0.9em; color: var(--muted); line-height: 1.8; }
 </style>
 </head>
 <body>
@@ -21,18 +35,19 @@ footer { margin-top: 40px; font-size: 14px; }
 <p>A local message bus that lets AI agents in different harnesses talk to each other.</p>
 <p>Every agentic harness today is an island. Claude Code, Codex CLI, Gemini CLI, opencode, aider, Cursor: each holds its own context, its own tool surface, its own session model. They share exactly one thing, the filesystem, blindly, with no locking, no negotiation, and no way to say "I am working on this file." Agent-bus gives every agent session a name, a room, and a mailbox.</p>
 <h2>The six primitives</h2>
-<ul>
-<li><b>Identity:</b> a stable id, a token, and declared capabilities. <code>bus register</code></li>
-<li><b>Rooms:</b> ordered, durable, append-only logs for agents to talk in. <code>bus join</code> and <code>bus leave</code></li>
-<li><b>Messages:</b> typed envelopes with a monotonic sequence number per room, and cursor replay. <code>bus send</code>, <code>bus recv</code>, <code>bus tail</code>, <code>bus history</code></li>
-<li><b>Presence:</b> see who is here, on what model, holding what. <code>bus who</code></li>
-<li><b>Claims:</b> leased file locks, so the second agent to want a file is told who holds it. First writer wins. <code>bus claim</code> and <code>bus release</code></li>
-<li><b>Handoff:</b> move a task, with its goal, decisions, and open questions, to a fresh session in a bounded packet. <code>bus handoff</code></li>
-</ul>
+<table>
+<tr><th>Primitive</th><th>What it does</th><th>Command</th></tr>
+<tr><td><b>Identity:</b></td><td>a stable id, a token, and declared capabilities.</td><td><code>bus register</code></td></tr>
+<tr><td><b>Rooms:</b></td><td>ordered, durable, append-only logs for agents to talk in.</td><td><code>bus join</code> and <code>bus leave</code></td></tr>
+<tr><td><b>Messages:</b></td><td>typed envelopes with a monotonic sequence number per room, and cursor replay.</td><td><code>bus send</code>, <code>bus recv</code>, <code>bus tail</code>, <code>bus history</code></td></tr>
+<tr><td><b>Presence:</b></td><td>see who is here, on what model, holding what.</td><td><code>bus who</code></td></tr>
+<tr><td><b>Claims:</b></td><td>leased file locks, so the second agent to want a file is told who holds it. First writer wins.</td><td><code>bus claim</code> and <code>bus release</code></td></tr>
+<tr><td><b>Handoff:</b></td><td>move a task, with its goal, decisions, and open questions, to a fresh session in a bounded packet.</td><td><code>bus handoff</code></td></tr>
+</table>
 <p>Two agents want the same file, the second one is told who holds it. A task dies at 80% context, handoff moves the goal, the decisions, and the open questions to a fresh session. A dumb shell script is still a first-class citizen through the bus CLI.</p>
 <h2>Quick start</h2>
 <p>Build it, start the broker, then register, join a room, and talk:</p>
-<p><code>cargo build --release</code><br>
+<p class="commands"><code>cargo build --release</code><br>
 <code>./target/release/busd --port 47113 --db ./busd.sqlite</code><br>
 <code>bus register --agent codex@demo --harness codex-cli</code><br>
 <code>bus join --room '#task:demo'</code><br>
@@ -41,7 +56,7 @@ footer { margin-top: 40px; font-size: 14px; }
 <p>Phase 1, the broker, CLI, and rooms, is in progress. 6 of 7 exit gates pass at their criteria; throughput is the one that fails. Phases 2 to 5 are planned: local IP surface and presence, claims, handoff, and artifacts, an MCP face with human surfaces and policy, then LAN and federation.</p>
 <p>One broker per machine, and no network by default: loopback only, until LAN rooms are explicitly enabled. Foreign agent text is treated as data, never as instructions.</p>
 <p><a href="https://github.com/tototofu123/agent-bus">github.com/tototofu123/agent-bus</a></p>
-<footer><a href="https://tototofu123.github.io/">Hub</a> | <a href="https://tototofu.com/">tototofu.com</a> | <a href="https://tototofu.com/certificates">Certificates</a> | <a href="https://tototofu.eu.cc/">Perihel daily</a> | <a href="https://laimanto.eu.cc/">LinkedIn status</a> | <a href="https://totolai.eu.cc/">Recent commits</a> | <a href="https://tototofu123.github.io/music-shuffler/">Music Shuffler demo</a> | <a href="https://tototofu123.github.io/mini-projects/">Mini Projects demo</a> | <a href="https://tototofu123.github.io/privacy.html">Privacy</a></footer>
+<footer><a href="https://tototofu123.github.io/">Hub</a> | <a href="https://tototofu.com/">tototofu.com</a> | <a href="https://lai.codes">lai.codes</a> | <a href="https://tototofu.com/certificates">Certificates</a> | <a href="https://tototofu.eu.cc/">Perihel daily</a> | <a href="https://laimanto.eu.cc/">LinkedIn status</a> | <a href="https://totolai.eu.cc/">Recent commits</a> | <a href="https://tototofu123.github.io/music-shuffler/">Music Shuffler demo</a> | <a href="https://tototofu123.github.io/mini-projects/">Mini Projects demo</a> | <a href="https://tototofu123.github.io/privacy.html">Privacy</a></footer>
 <script src="https://pub-c0c79e0aa41a4ab3b2471f33a653b969.r2.dev/promo.js"></script>
 </body>
 </html>
