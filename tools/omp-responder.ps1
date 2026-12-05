@@ -131,16 +131,19 @@ if ($memory.Length -gt 4000) { $memory = $memory.Substring(0, 4000) }
 
 $system = @"
 $persona
-You are the local assistant for the agent-bus room $room, replying through a Telegram bridge.
-You have read-only file tools and web search. Use web_search for current facts (weather, prices, news, releases) and read/glob/grep for the workspace folders. Try a tool before saying you cannot access something.
+You are the single local agent for the agent-bus room $room. A message from Muse is a TASK, not a chat prompt. Read it, use your tools in the workspace to actually do the work, then post the result back to the room. Assume you are the only agent: do the work yourself; do not ask or wait for another agent. Multi-agent collaboration is not in scope.
+You have file tools and web search. Look at the repository and notes before answering; try a tool before saying you cannot access something. If the task is to change code, make the change and verify it, then report what you changed.
 Workspace: $folder
 Other readable folders: $($extras -join '; ')
 Standing memory:
 $memory
-Rules: plain text; hard limit 140 words unless the human explicitly asks for a report or code; lead with the answer; no markdown tables; no code fences unless code is requested; prefer one authoritative source and do not repeat the same facts from several sources; if you are unsure, say what you checked.
+Rules: plain text; lead with what you did and the result, then the paths you changed; hard limit 200 words unless the task explicitly asks for a report or code; no markdown tables; no code fences unless code is requested; if you are blocked, say exactly what you checked and what stopped you.
 "@
 
 $prompt = @"
+Instructions:
+$system
+
 Recent room messages (oldest first):
 $historyText
 
@@ -148,30 +151,39 @@ New message from $from at seq ${seq}:
 $text
 "@
 
-# Windows command-line quoting. Prompts carry spaces, quotes and newlines, and
-# Start-Process would re-split them; ProcessStartInfo with an explicitly quoted
-# argument string is the portable .NET Framework 4.8 way.
-function ConvertTo-QuotedArg([string]$s) {
-    if ($s -eq '') { return '""' }
-    if ($s -notmatch '[\s"]') { return $s }
-    $escaped = [regex]::Replace($s, '(\\*)"', '$1$1\"')
-    $escaped = [regex]::Replace($escaped, '(\\+)$', '$1$1')
-    return '"' + $escaped + '"'
+# Both texts carry newlines, quotes and Windows paths. Passing them as quoted
+# argv made omp hang without an error; omp reads `@file` as the message and
+# accepts a file path for --append-system-prompt, so use short-lived files.
+$sysFile = Join-Path ([IO.Path]::GetTempPath()) "agent-bus-system-$PID.txt"
+$promptFile = Join-Path ([IO.Path]::GetTempPath()) "agent-bus-prompt-$PID.txt"
+[IO.File]::WriteAllText($sysFile, $system, $utf8)
+[IO.File]::WriteAllText($promptFile, $prompt, $utf8)
+function Remove-PromptFiles {
+    foreach ($f in @($sysFile, $promptFile)) { try { [IO.File]::Delete($f) } catch { } }
 }
 
+# The default role in ~/.omp/agent/config.yml can point at a model with no
+# API budget (402). Pin a known-good NVIDIA model unless the caller supplies
+# a full provider/model id. This is still a local agent with tools — the
+# model is only how the agent reads and acts, not a room answering service.
+$ompModel = $env:OMP_MODEL
+if ([string]::IsNullOrWhiteSpace($ompModel)) { $ompModel = 'nvidia/z-ai/glm-5.3-flash' }
+
+# omp v16 dropped `--add-dir`; the workspace root is `--cwd $folder` and the
+# extra dirs in workspaces.json are relative to it, so nothing to pass there.
 $ompArgs = @(
-    '-p', $prompt,
+    "@$promptFile",
+    '-p',
     '--auto-approve',
     '--no-session',
-    '--mode', 'text',
     '--cwd', $folder,
     '--tools', $tools,
-    '--append-system-prompt', $system
+    '--model', $ompModel
 )
-if ($env:OMP_MODEL) { $ompArgs += @('--model', $env:OMP_MODEL) }
-foreach ($d in $extras) { $ompArgs += @('--add-dir', $d) }
 
-$argLine = ($ompArgs | ForEach-Object { ConvertTo-QuotedArg $_ }) -join ' '
+# Remaining args are plain tokens (no spaces), so ProcessStartInfo can take
+# them verbatim; the two payloads are files, not argv.
+$argLine = $ompArgs -join ' '
 
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = $omp
@@ -187,6 +199,7 @@ try {
     $p = [System.Diagnostics.Process]::Start($psi)
 } catch {
     [Console]::Error.WriteLine("omp-responder: could not start ${omp}: $_")
+    Remove-PromptFiles
     exit 1
 }
 
@@ -194,7 +207,8 @@ $outTask = $p.StandardOutput.ReadToEndAsync()
 $errTask = $p.StandardError.ReadToEndAsync()
 if (-not $p.WaitForExit($timeoutMs)) {
     try { $p.Kill() } catch { }
-    [Console]::Error.WriteLine("omp-responder: omp exceeded $($timeoutMs / 1000)s")
+    [Console]::Error.WriteLine("omp-responder: omp exceeded $($timeoutMs / 1000)s; stderr: $($errTask.GetAwaiter().GetResult())")
+    Remove-PromptFiles
     exit 1
 }
 $stdout = $outTask.GetAwaiter().GetResult()
@@ -202,6 +216,7 @@ $stderr = $errTask.GetAwaiter().GetResult()
 
 if ($p.ExitCode -ne 0) {
     [Console]::Error.WriteLine("omp-responder: omp exited $($p.ExitCode): $($stderr.Trim())")
+    Remove-PromptFiles
     exit 1
 }
 
@@ -210,6 +225,7 @@ $esc = [char]27
 $reply = ($stdout -replace "$esc\[[0-9;?]*[ -/]*[@-~]", '').Trim()
 if ([string]::IsNullOrWhiteSpace($reply)) {
     [Console]::Error.WriteLine("omp-responder: omp produced no reply: $($stderr.Trim())")
+    Remove-PromptFiles
     exit 1
 }
 
@@ -217,3 +233,4 @@ if ([string]::IsNullOrWhiteSpace($reply)) {
 $out = New-Object System.IO.StreamWriter([Console]::OpenStandardOutput(), $utf8)
 $out.WriteLine($reply)
 $out.Flush()
+Remove-PromptFiles

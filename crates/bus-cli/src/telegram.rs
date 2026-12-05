@@ -493,7 +493,7 @@ fn strip_self_mention(text: &str, username: &str) -> String {
 // Bridge loop (issue #8).
 // ---------------------------------------------------------------------------
 
-use crate::{make_agent, read_token, token_path, Client, Transport};
+use crate::{connect_as, Client, Transport};
 
 /// Everything the bridge needs. The token comes from `--token`,
 /// `TELEGRAM_BOT_TOKEN`, or `--token-file` (first one wins); it is
@@ -512,49 +512,6 @@ pub struct BridgeConfig {
     pub reply_timeout_secs: u64,
 }
 
-/// Register an agent id if needed and return a connected, hello'd
-/// bus client for it. Mirrors the `bus register` flow (same token
-/// file, same 0600 permissions on unix).
-async fn connect_as(
-    transport: &Transport,
-    port: u16,
-    id: &str,
-    harness: &str,
-) -> Result<Client> {
-    let agent = make_agent(id, harness, None, &[], None);
-    let mut c = transport.connect(port).await?;
-    let existing = read_token(id);
-    if existing.is_none() {
-        // First hello is anonymous so we can register.
-        c.hello(None, None).await?;
-        let reply = c
-            .op(serde_json::json!({"op": "register", "agent": agent}))
-            .await?;
-        c.bye().await;
-        if let Some(token) = reply.get("token").and_then(|t| t.as_str()) {
-            let path = token_path(id);
-            if let Some(dir) = path.parent() {
-                std::fs::create_dir_all(dir)?;
-            }
-            std::fs::write(&path, token)?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(
-                    &path,
-                    std::fs::Permissions::from_mode(0o600),
-                );
-            }
-        }
-        let mut c2 = transport.connect(port).await?;
-        let token = read_token(id);
-        c2.hello(Some(&agent), token.as_deref()).await?;
-        return Ok(c2);
-    }
-    c.hello(Some(&agent), existing.as_deref()).await?;
-    Ok(c)
-}
-
 /// Run the bridge until Ctrl-C. One process, one token, one poller.
 pub async fn run_bridge(cfg: BridgeConfig, transport: Transport, port: u16) -> Result<()> {
     let tg = TgClient::new(&cfg.api_base, &cfg.token);
@@ -567,8 +524,8 @@ pub async fn run_bridge(cfg: BridgeConfig, transport: Transport, port: u16) -> R
     // connection cannot post as both. The human agent's harness is
     // "telegram" (not "telegram-bridge") so `bus listen --only-human`
     // recognises its messages as a human surface.
-    let mut bus = connect_as(&transport, port, &cfg.bridge_agent, "telegram-bridge").await?;
-    let mut human = connect_as(&transport, port, &cfg.human_agent, "telegram").await?;
+    let mut bus = connect_as(&transport, port, &cfg.bridge_agent, "telegram-bridge", None).await?;
+    let mut human = connect_as(&transport, port, &cfg.human_agent, "telegram", None).await?;
     bus.op(serde_json::json!({"op": "join", "room": cfg.room})).await?;
     human
         .op(serde_json::json!({"op": "join", "room": cfg.room}))

@@ -1,5 +1,6 @@
 //! `bus` — the universal adapter. One-shot commands over TCP loopback NDJSON.
 
+mod http;
 mod listen;
 mod telegram;
 mod watch;
@@ -51,6 +52,10 @@ enum Cmd {
     Who(WhoArgs),
     /// Bridge a Telegram chat to a room (issues #8, #12)
     Telegram(TelegramArgs),
+    /// Serve a loopback HTTP page so a browser-driven agent can chat in a room
+    Http(HttpArgs),
+    /// List http bridges: room, port, whether it answers, and the URL
+    Ports,
     /// Answer room messages by running a command per message (PR #11)
     Listen(ListenArgs),
     /// Announce this agent is alive (presence heartbeat, issue #9)
@@ -275,6 +280,33 @@ struct TelegramArgs {
 }
 
 #[derive(Args)]
+struct HttpArgs {
+    /// bus room the page is scoped to, e.g. '#repo:agent-bus'
+    #[arg(long)]
+    room: String,
+    /// loopback port to serve on (bound to 127.0.0.1 only)
+    #[arg(long, default_value_t = 47115)]
+    http_port: u16,
+    /// bus identity the page posts as
+    #[arg(long, default_value = "muse@browser")]
+    agent: String,
+    /// harness declared at registration. Keep this out of the set the broker
+    /// treats as a human surface (human, telegram, tui, web): Muse is a model
+    /// across a network boundary, and `is_human_surface()` trusts this string.
+    #[arg(long, default_value = "browser")]
+    harness: String,
+    /// capability token for the URL path. Generated and printed if omitted.
+    #[arg(long)]
+    token: Option<String>,
+    /// consecutive unanswered sends before the page refuses another
+    #[arg(long, default_value_t = 8)]
+    max_turns: u32,
+    /// messages shown per page
+    #[arg(long, default_value_t = 40)]
+    window: i64,
+}
+
+#[derive(Args)]
 struct HistoryArgs {
     #[arg(long)]
     room: String,
@@ -386,7 +418,7 @@ fn messages_kind(v: &Value) -> &'static str {
     }
 }
 
-fn bus_home() -> std::path::PathBuf {
+pub(crate) fn bus_home() -> std::path::PathBuf {
     if let Ok(h) = std::env::var("AGENT_BUS_HOME") {
         return h.into();
     }
@@ -645,6 +677,51 @@ fn make_agent(
     }
 }
 
+/// Register an agent id if needed and return a connected, hello'd client for
+/// it. Mirrors the `bus register` flow (same token file, same 0600 permissions
+/// on unix). Shared by the bridges: both `bus telegram` and `bus http` need
+/// "connect as this identity, creating it on first run".
+pub(crate) async fn connect_as(
+    transport: &Transport,
+    port: u16,
+    id: &str,
+    harness: &str,
+    model: Option<&str>,
+) -> Result<Client> {
+    let agent = make_agent(id, harness, model, &[], None);
+    let mut c = transport.connect(port).await?;
+    let existing = read_token(id);
+    if existing.is_none() {
+        // First hello is anonymous so we can register.
+        c.hello(None, None).await?;
+        let reply = c
+            .op(serde_json::json!({"op": "register", "agent": agent}))
+            .await?;
+        c.bye().await;
+        if let Some(token) = reply.get("token").and_then(|t| t.as_str()) {
+            let path = token_path(id);
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            std::fs::write(&path, token)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(
+                    &path,
+                    std::fs::Permissions::from_mode(0o600),
+                );
+            }
+        }
+        let mut c2 = transport.connect(port).await?;
+        let token = read_token(id);
+        c2.hello(Some(&agent), token.as_deref()).await?;
+        return Ok(c2);
+    }
+    c.hello(Some(&agent), existing.as_deref()).await?;
+    Ok(c)
+}
+
 fn fmt_env(env: &Value, format: &str) -> String {
     if format == "json" {
         return serde_json::to_string(env).unwrap_or_default();
@@ -678,6 +755,11 @@ async fn run(cli: Cli) -> Result<()> {
     };
     // `listen` runs its own loop on its own connection, so it never
     // takes the one-shot path below.
+    // `ports` reads state files, so it must work with the broker down — and
+    // with no connection of its own.
+    if let Cmd::Ports = &cli.cmd {
+        return http::print_ports();
+    }
     if let Cmd::Listen(a) = &cli.cmd {
         return listen::run(
             listen::Config {
@@ -702,6 +784,8 @@ async fn run(cli: Cli) -> Result<()> {
     let mut c = transport.connect(p).await?;
 
     match cli.cmd {
+        // Handled above, before the client connects: it reads state files.
+        Cmd::Ports => {}
         Cmd::Register(a) => {
             let id = default_agent(a.agent);
             let agent = make_agent(
@@ -1091,6 +1175,19 @@ async fn run(cli: Cli) -> Result<()> {
                 reply_timeout_secs: a.reply_timeout_secs,
             };
             telegram::run_bridge(cfg, transport, p).await?;
+        }
+        Cmd::Http(a) => {
+            let token = http::load_or_make_token(&a.room, a.token);
+            let cfg = http::HttpConfig {
+                room: a.room,
+                agent: a.agent,
+                harness: a.harness,
+                port: a.http_port,
+                token,
+                max_turns: a.max_turns,
+                window: a.window,
+            };
+            http::run_bridge(cfg, transport, p).await?;
         }
         Cmd::Heartbeat(a) => {
             let id = default_agent(a.agent);

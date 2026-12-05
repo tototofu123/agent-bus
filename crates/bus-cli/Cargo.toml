@@ -18,3 +18,10 @@ anyhow = { workspace = true }
 # Telegram bridge only (issue #8/#12). rustls, not native-tls: pure Rust,
 # so the Windows build needs no OpenSSL installed.
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# `bus http` only. The same axum the Phase 2 local-IP surface will use, so
+# the repo grows one HTTP stack rather than two.
+axum = "0.8"
+# `bus http` only: BroadcastStream, so one room poll fans out to every page.
+tokio-stream = { version = "0.1", features = ["sync"] }
+rand = { workspace = true }
+hex = { workspace = true }
