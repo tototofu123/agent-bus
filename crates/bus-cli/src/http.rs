@@ -650,6 +650,46 @@ fn esc(s: &str) -> String {
     o
 }
 
+/// `2026-12-05T13:30:08.806Z` -> `13:30:08` (UTC, same clock the store uses).
+/// Keeping the full value in `title` means nothing is lost for debugging.
+fn short_ts(ts: &str) -> &str {
+    if ts.len() >= 19 && ts.as_bytes().get(10) == Some(&b'T') {
+        &ts[11..19]
+    } else {
+        ts
+    }
+}
+
+/// Escape, then render `backtick` spans as inline <code>.
+///
+/// Escaping happens first, so nothing a message contains can become markup:
+/// only the backticks this function itself inserts become tags. Agent replies
+/// arrive as plain text and routinely quote code, paths and identifiers; the
+/// raw backticks were the most visible "not rendering" complaint on the page.
+fn render_body(text: &str) -> String {
+    let escaped = esc(text);
+    let mut out = String::with_capacity(escaped.len() + 32);
+    let mut rest = escaped.as_str();
+    while let Some(open) = rest.find('`') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        if let Some(close) = after.find('`') {
+            // An unclosed backtick stays literal; an empty span is not code.
+            if close > 0 && !after[..close].contains('\n') {
+                out.push_str("<code>");
+                out.push_str(&after[..close]);
+                out.push_str("</code>");
+                rest = &after[close + 1..];
+                continue;
+            }
+        }
+        out.push('`');
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 fn cursor_of(msgs: &[Value]) -> i64 {
     msgs.iter()
         .filter_map(|m| m.get("seq").and_then(|s| s.as_i64()))
@@ -678,13 +718,14 @@ fn render_li(state: &AppState, m: &Value) -> String {
         "<li class=\"{cls}\"><p class=\"head\"><span class=\"who\">{who}</span>\
          <span class=\"kind\">{kind}</span>\
          <span class=\"seq\">seq {seq}</span>\
-         <span class=\"ts\">{ts}</span></p><p class=\"body\">{body}</p></li>\n",
+         <span class=\"ts\" title=\"{ts}\">{ts_short}</span></p><p class=\"body\">{body}</p></li>\n",
         cls = if mine { "mine" } else { "theirs" },
         who = esc(from),
         kind = esc(kind),
         seq = seq,
         ts = esc(ts),
-        body = esc(text),
+        ts_short = esc(&short_ts(ts)),
+        body = render_body(text),
     )
 }
 
@@ -730,6 +771,8 @@ fn render_page(state: &AppState, token: &str, msgs: &[Value], note: &str, others
             flex-wrap: wrap; }}
   .who {{ font-weight: 600; color: #1b1b1b; }}
   p.body {{ margin: 0; white-space: pre-wrap; word-break: break-word; }}
+  p.body code {{ background: #f1efe8; padding: 1px 5px; border-radius: 4px;
+                  font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; }}
   .row {{ display: flex; gap: 10px; align-items: flex-end; margin-top: 6px; }}
   textarea {{ flex: 1 1 auto; width: 100%; box-sizing: border-box; font: inherit; padding: 10px;
               border: 1px solid #c9c7bd; border-radius: 8px; background: #fff; resize: none; }}
