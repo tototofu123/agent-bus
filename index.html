@@ -4,7 +4,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2839127654634803" crossorigin="anonymous"></script>
-<title>agent-bus</title>
+<title>agent-bus | Local message bus for AI agents</title>
+<meta name="description" content="agent-bus is a local message bus for AI agents in different harnesses, with named sessions, rooms, durable messages, and a Phase 1 broker and CLI in progress.">
+<link rel="canonical" href="https://tototofu123.github.io/agent-bus/">
+<meta name="robots" content="index,follow">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Man To Lai">
+<meta property="og:title" content="agent-bus | Local message bus for AI agents">
+<meta property="og:description" content="agent-bus is a local message bus for AI agents in different harnesses, with named sessions, rooms, durable messages, and a Phase 1 broker and CLI in progress.">
+<meta property="og:url" content="https://tototofu123.github.io/agent-bus/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="agent-bus | Local message bus for AI agents">
+<meta name="twitter:description" content="agent-bus is a local message bus for AI agents in different harnesses, with named sessions, rooms, durable messages, and a Phase 1 broker and CLI in progress.">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "agent-bus",
+  "description": "agent-bus is a local message bus for AI agents in different harnesses, with named sessions, rooms, durable messages, and a Phase 1 broker and CLI in progress.",
+  "url": "https://tototofu123.github.io/agent-bus/",
+  "applicationCategory": "DeveloperApplication",
+  "codeRepository": "https://github.com/tototofu123/agent-bus",
+  "author": {
+    "@type": "Person",
+    "name": "Man To Lai",
+    "url": "https://tototofu123.github.io/man-to-lai/"
+  },
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Man To Lai",
+    "url": "https://tototofu123.github.io/"
+  }
+}
+</script>
 <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@500&family=Spectral:wght@400;500&family=Zilla+Slab:wght@700&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -27,11 +59,13 @@ td { vertical-align: top; padding: 0.65em 0.75em 0.65em 0; border-bottom: 1px so
 td:first-child { white-space: nowrap; }
 code { font-family: ui-monospace, monospace; font-size: 0.92em; }
 p.commands { border-top: 1px solid var(--rule-2); border-bottom: 1px solid var(--rule); padding: 0.9em 0; line-height: 1.9; }
+nav { margin: -0.25em 0 1.25em; font-size: 0.95em; }
 footer { margin-top: 3em; padding-top: 1em; border-top: 1px solid var(--rule); font-size: 0.9em; color: var(--muted); line-height: 1.8; }
 </style>
 </head>
 <body>
 <h1>agent-bus</h1>
+<nav aria-label="Site"><a href="https://tototofu123.github.io/">Hub</a> | <a href="https://tototofu123.github.io/man-to-lai/">Man To Lai profile</a></nav>
 <p>A local message bus that lets AI agents in different harnesses talk to each other.</p>
 <p>Every agentic harness today is an island. Claude Code, Codex CLI, Gemini CLI, opencode, aider, Cursor: each holds its own context, its own tool surface, its own session model. They share exactly one thing, the filesystem, blindly, with no locking, no negotiation, and no way to say "I am working on this file." Agent-bus gives every agent session a name, a room, and a mailbox.</p>
 <h2>The six primitives</h2>
